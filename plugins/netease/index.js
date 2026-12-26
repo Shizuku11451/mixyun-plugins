@@ -503,6 +503,21 @@ async function setLiked(id, liked, expectedAccount) {
   const { json, res } = await postWeapi(path, { trackId: id, like: liked, alg: "itembased", time: 3 }, { pinned });
   if (!res.ok) throw new Error("网易云音乐收藏请求失败 (HTTP " + res.status + ")");
   checkCode(json, path);
+
+  // Read the account's IDs directly. The library view resolves only the
+  // first 5,000 tracks and cannot establish that a song is absent.
+  if (sessionCache !== pinned) throw new Error("网易云音乐账号已变更，请刷新收藏");
+  const readPath = "/song/like/get";
+  const result = await postWeapi(readPath, { uid: me.id }, { pinned });
+  if (!result.res.ok || sessionCache !== pinned) throw new Error("无法确认网易云音乐收藏状态，请刷新收藏");
+  const { ids } = checkCode(result.json, readPath);
+  if (!Array.isArray(ids) || !ids.every(validSongID) || ids.some(value => String(value) === id) !== liked) {
+    throw new Error("无法确认网易云音乐收藏状态，请刷新收藏");
+  }
+}
+
+function validSongID(value) {
+  return Number.isSafeInteger(value) ? value > 0 : typeof value === "string" && /^[1-9][0-9]{0,19}$/.test(value);
 }
 
 async function likedIDs() {
